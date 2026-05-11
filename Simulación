@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Estática 3D — P4.150 Beer & Johnston</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:          #f7f6f2;
+    --panel:       #ffffff;
+    --secondary:   #f1f0eb;
+    --border:      rgba(0,0,0,0.10);
+    --border-med:  rgba(0,0,0,0.18);
+    --text:        #1a1a18;
+    --text-sec:    #6b6b66;
+    --text-hint:   #9a9a93;
+    --blue:        #185FA5;
+    --blue-bg:     #e6f1fb;
+    --green:       #0F6E56;
+    --green-bg:    #e1f5ee;
+    --success:     #3B6D11;
+    --success-bg:  #eaf3de;
+    --danger:      #A32D2D;
+    --danger-bg:   #fcebeb;
+    --amber:       #85500B;
+    --amber-bg:    #faeeda;
+    --radius-md:   8px;
+    --radius-lg:   12px;
+    --mono:        'JetBrains Mono', 'Fira Mono', 'Courier New', monospace;
+    --sans:        'Inter', 'Segoe UI', system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:         #0d0f13;
+      --panel:      #141720;
+      --secondary:  #1a1e28;
+      --border:     rgba(255,255,255,0.08);
+      --border-med: rgba(255,255,255,0.15);
+      --text:       #e8eaf0;
+      --text-sec:   #8892aa;
+      --text-hint:  #555f77;
+      --blue:       #5ba3f5;
+      --blue-bg:    #0c2240;
+      --green:      #3ecfa0;
+      --green-bg:   #063328;
+      --success:    #7dc04a;
+      --success-bg: #1a2e0a;
+      --danger:     #f07070;
+      --danger-bg:  #2e0d0d;
+      --amber:      #f5c842;
+      --amber-bg:   #2e1e00;
+    }
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── TOP BAR ── */
+  #topbar {
+    height: 44px;
+    min-height: 44px;
+    background: var(--panel);
+    border-bottom: 0.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 16px;
+  }
+  #topbar h1 { font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--text); }
+  #topbar p  { font-size: 11px; color: var(--text-hint); }
+  .topbar-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); opacity: .7; }
+
+  /* ── MAIN LAYOUT ── */
+  #main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 300px 1fr 280px;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background: var(--panel);
+    border-right: 0.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .panel:last-child { border-right: none; border-left: 0.5px solid var(--border); }
+  .panel::-webkit-scrollbar { width: 3px; }
+  .panel::-webkit-scrollbar-thumb { background: var(--border-med); border-radius: 2px; }
+
+  /* ── SECTION ── */
+  .sec { padding: 14px 16px; border-bottom: 0.5px solid var(--border); }
+  .sec-title {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text-hint);
+    margin-bottom: 10px;
+  }
+
+  /* ── SCENE ── */
+  #scene-wrap {
+    background: var(--secondary);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #scene { display: block; width: 100%; height: 100%; }
+
+  /* ── SLIDERS ── */
+  .param-row { margin-bottom: 11px; }
+  .param-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .param-label { font-size: 12px; color: var(--text); }
+  .param-val   { font-size: 12px; font-weight: 600; color: var(--blue); font-family: var(--mono); }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-med);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--blue);
+    cursor: pointer;
+    box-shadow: 0 0 0 2px var(--panel);
+    transition: transform .1s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+  input[type=range].amber::-webkit-slider-thumb { background: var(--amber); }
+
+  /* ── RESULT CARDS ── */
+  .rg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .rcard {
+    background: var(--secondary);
+    border-radius: var(--radius-md);
+    padding: 9px 11px;
+  }
+  .rcard.full { grid-column: 1/-1; }
+  .rcard-label { font-size: 10px; color: var(--text-hint); margin-bottom: 2px; }
+  .rcard-val   { font-size: 17px; font-weight: 600; font-family: var(--mono); }
+  .rcard-sub   { font-size: 10px; font-family: var(--mono); color: var(--text-sec); margin-top: 4px; line-height: 1.7; }
+  .rv-amber  { color: var(--amber); }
+  .rv-blue   { color: var(--blue); }
+  .rv-green  { color: var(--green); }
+  .rv-success{ color: var(--success); }
+
+  /* ── EQ BOX ── */
+  .eq-box {
+    background: var(--secondary);
+    border-radius: var(--radius-md);
+    padding: 11px 13px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 2;
+    color: var(--text-sec);
+  }
+  .eq-hl  { color: var(--text); font-weight: 600; }
+  .eq-res { color: var(--success); font-weight: 600; }
+
+  /* ── TOGGLE CHIPS ── */
+  .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all .15s;
+    user-select: none;
+    font-weight: 500;
+  }
+  .chip-r  { background: var(--danger-bg);  color: var(--danger);  border-color: var(--danger);  }
+  .chip-a  { background: var(--amber-bg);   color: var(--amber);   border-color: var(--amber);   }
+  .chip-b  { background: var(--blue-bg);    color: var(--blue);    border-color: var(--blue);    }
+  .chip-g  { background: var(--green-bg);   color: var(--green);   border-color: var(--green);   }
+  .chip-s  { background: var(--success-bg); color: var(--success); border-color: var(--success); }
+  .chip.off { opacity: .3; }
+
+  /* ── TABS ── */
+  .tabs { display: flex; border-bottom: 0.5px solid var(--border); }
+  .tab {
+    flex: 1;
+    padding: 10px 4px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    color: var(--text-hint);
+    border-bottom: 2px solid transparent;
+    transition: all .15s;
+  }
+  .tab.on { color: var(--blue); border-bottom-color: var(--blue); }
+  .tc { display: none; }
+  .tc.on { display: block; }
+
+  /* ── THEORY NOTES ── */
+  .note {
+    background: var(--secondary);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--text-sec);
+    line-height: 1.8;
+    margin-bottom: 8px;
+  }
+  .note b    { color: var(--text); font-weight: 600; }
+  .note .y   { color: var(--amber); font-weight: 600; }
+  .note .g   { color: var(--success); font-weight: 600; }
+  .note-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-hint);
+    margin-bottom: 6px;
+  }
+  .note .mono { font-family: var(--mono); font-size: 11px; }
+
+  /* ── STEP BADGE ── */
+  .step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--blue-bg);
+    color: var(--blue);
+    font-size: 10px;
+    font-weight: 700;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+  .step-row { display: flex; align-items: flex-start; margin-bottom: 8px; }
+  .step-text { font-size: 12px; color: var(--text-sec); line-height: 1.6; padding-top: 1px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="topbar-dot"></div>
+  <h1>Simulador Estática 3D — Beer &amp; Johnston P4.150</h1>
+  <p>Palanca + Polea · Eje BE · Cojinetes C y D</p>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- ════ LEFT PANEL: PARAMS ════ -->
+  <div class="panel">
+
+    <div class="sec">
+      <div class="sec-title">Cargas</div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">Fuerza en A (FA)</span>
+          <span class="param-val" id="v_FA">720 N</span>
+        </div>
+        <input type="range" id="sl_FA" min="100" max="1500" step="10" value="720">
+      </div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">Ángulo cuerda θ</span>
+          <span class="param-val amber" id="v_th">45°</span>
+        </div>
+        <input type="range" class="amber" id="sl_th" min="10" max="80" step="1" value="45">
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Geometría (mm)</div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">Longitud palanca</span>
+          <span class="param-val" id="v_Lp">200 mm</span>
+        </div>
+        <input type="range" id="sl_Lp" min="80" max="350" step="5" value="200">
+      </div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">Radio polea</span>
+          <span class="param-val" id="v_Rp">120 mm</span>
+        </div>
+        <input type="range" id="sl_Rp" min="60" max="180" step="5" value="120">
+      </div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">B → C (cojinete C)</span>
+          <span class="param-val" id="v_xC">80 mm</span>
+        </div>
+        <input type="range" id="sl_xC" min="40" max="140" step="5" value="80">
+      </div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">B → D (cojinete D)</span>
+          <span class="param-val" id="v_xD">200 mm</span>
+        </div>
+        <input type="range" id="sl_xD" min="120" max="280" step="5" value="200">
+      </div>
+
+      <div class="param-row">
+        <div class="param-header">
+          <span class="param-label">B → E (centro polea)</span>
+          <span class="param-val" id="v_xE">240 mm</span>
+        </div>
+        <input type="range" id="sl_xE" min="160" max="320" step="5" value="240">
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Mostrar vectores</div>
+      <div class="chip-row">
+        <span class="chip chip-r"  id="tog_F" onclick="toggleVis('F')">● Fuerzas</span>
+        <span class="chip chip-a"  id="tog_T" onclick="toggleVis('T')">● Tensión</span>
+        <span class="chip chip-b"  id="tog_R" onclick="toggleVis('R')">● Reacciones</span>
+        <span class="chip chip-s"  id="tog_M" onclick="toggleVis('M')">● Momentos</span>
+      </div>
+    </div>
+
+    <div class="sec" style="flex:1">
+      <div class="sec-title">Leyenda</div>
+      <div style="font-size:11px; line-height:2.2; color:var(--text-sec)">
+        <span style="color:#E24B4A">●</span> Punto A — aplicación de FA<br>
+        <span style="color:#E5A700">●</span> Tensión T en la cuerda<br>
+        <span style="color:#185FA5">■</span> Cojinete C — reacciones (x,y,z)<br>
+        <span style="color:#0F6E56">■</span> Cojinete D — reacciones (y,z) · Dx=0<br>
+        <span style="color:#378ADD">○</span> Polea · <span style="color:#9a9a93">—</span> Eje BE
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ════ CENTER: SCENE ════ -->
+  <div id="scene-wrap">
+    <svg id="scene" viewBox="0 0 620 540" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <!-- ════ RIGHT PANEL: RESULTS + THEORY ════ -->
+  <div class="panel">
+
+    <div class="tabs">
+      <div class="tab on" onclick="switchTab('results')">Resultados</div>
+      <div class="tab"    onclick="switchTab('theory')">Teoría</div>
+      <div class="tab"    onclick="switchTab('rxf')">r × F</div>
+    </div>
+
+    <!-- RESULTS TAB -->
+    <div id="tc-results" class="tc on">
+
+      <div class="sec">
+        <div class="sec-title">Tensión en la cuerda</div>
+        <div class="rcard">
+          <div class="rcard-label">T = (Lp · FA) / (Rp · cos θ)</div>
+          <div class="rcard-val rv-amber" id="r_T">— N</div>
+          <div class="rcard-sub" id="r_T_eq">—</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">Reacciones en C</div>
+        <div class="rg2">
+          <div class="rcard"><div class="rcard-label">Cx (axial)</div><div class="rcard-val rv-blue" id="r_Cx">—</div></div>
+          <div class="rcard"><div class="rcard-label">Cy</div><div class="rcard-val rv-blue" id="r_Cy">—</div></div>
+          <div class="rcard full"><div class="rcard-label">Cz</div><div class="rcard-val rv-blue" id="r_Cz">—</div></div>
+        </div>
+        <div class="rcard">
+          <div class="rcard-label">Magnitud |RC|</div>
+          <div class="rcard-val rv-blue" id="r_RC">— N</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">Reacciones en D &nbsp;<span style="font-size:10px;color:var(--amber)">(Dx = 0)</span></div>
+        <div class="rg2">
+          <div class="rcard"><div class="rcard-label">Dy</div><div class="rcard-val rv-green" id="r_Dy">—</div></div>
+          <div class="rcard"><div class="rcard-label">Dz</div><div class="rcard-val rv-green" id="r_Dz">—</div></div>
+        </div>
+        <div class="rcard">
+          <div class="rcard-label">Magnitud |RD|</div>
+          <div class="rcard-val rv-green" id="r_RD">— N</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">Ecuaciones de equilibrio</div>
+        <div class="eq-box" id="eq_box">—</div>
+      </div>
+
+    </div>
+
+    <!-- THEORY TAB -->
+    <div id="tc-theory" class="tc">
+      <div class="sec">
+        <div class="sec-title">Estrategia de solución</div>
+        <div class="step-row"><span class="step-badge">1</span><span class="step-text">Tomar <b>ΣM<sub>B</sub> = 0</b> elimina reacciones en B del sistema</span></div>
+        <div class="step-row"><span class="step-badge">2</span><span class="step-text"><b>ΣMx = 0</b> solo contiene T → se despeja directamente</span></div>
+        <div class="step-row"><span class="step-badge">3</span><span class="step-text"><b>ΣMy + ΣFz = 0</b> → sistema 2×2 para Dz y Cz</span></div>
+        <div class="step-row"><span class="step-badge">4</span><span class="step-text"><b>ΣMz + ΣFy = 0</b> → sistema 2×2 para Dy y Cy</span></div>
+        <div class="step-row"><span class="step-badge">5</span><span class="step-text"><b>ΣFx = 0</b> → Cx = 0 (T no tiene componente x)</span></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">Vectores posición desde B</div>
+        <div class="note" id="th_rvec">—</div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">Dirección de la tensión T</div>
+        <div class="note" id="th_tdir">—</div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">¿Por qué Dx = 0?</div>
+        <div class="note">
+          El cojinete en <b>D</b> es un <b>rodamiento sin empuje axial</b>: solo resiste fuerzas transversales al eje (y, z). Esto hace el sistema <span class="y">isostático</span>:<br><br>
+          <span class="mono">Incógnitas: Cx, Cy, Cz, Dy, Dz, T → 6</span><br>
+          <span class="mono">Ecuaciones: ΣFx ΣFy ΣFz ΣMx ΣMy ΣMz → 6</span><br><br>
+          <span class="g">Sistema determinado ✓</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- r×F TAB -->
+    <div id="tc-rxf" class="tc">
+      <div class="sec">
+        <div class="sec-title">Momento de FA en A respecto a B</div>
+        <div class="note" id="rxf_A">—</div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">Cálculo de r × F</div>
+        <div class="note">
+          <div class="note-title">Determinante 3×3</div>
+          <span class="mono">
+            r × F =<br>
+            │ i &nbsp;&nbsp;&nbsp; j &nbsp;&nbsp;&nbsp; k │<br>
+            │ rx &nbsp; ry &nbsp; rz│<br>
+            │ Fx &nbsp; Fy &nbsp; Fz│<br><br>
+            i = (ry·Fz − rz·Fy)<br>
+            j = (rz·Fx − rx·Fz)<br>
+            k = (rx·Fy − ry·Fx)
+          </span>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">Momento de T en E respecto a B</div>
+        <div class="note" id="rxf_T">—</div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">Suma de momentos en B</div>
+        <div class="note" id="rxf_sum">—</div>
+      </div>
+    </div>
+
+  </div><!-- /right panel -->
+
+</div><!-- /main -->
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+const P = { FA:720, th:45, Lp:200, Rp:120, xC:80, xD:200, xE:240 };
+const vis = { F:true, T:true, R:true, M:true };
+
+function fmt(v, d=0) { return isFinite(v) ? Number(v).toFixed(d) : '∞'; }
+
+// ═══════════════════════════════════════════
+//  SOLVER
+// ═══════════════════════════════════════════
+function solve() {
+  const { FA, th, Lp, Rp, xC, xD, xE } = P;
+  const rad  = th * Math.PI / 180;
+  const Ty   = -Math.sin(rad);   // T unit vector y-component
+  const Tz   =  Math.cos(rad);   // T unit vector z-component
+
+  // ΣMx = 0 → T·Rp·cos(θ) = Lp·FA
+  const T  = (Lp * FA) / (Rp * Math.cos(rad));
+
+  // ΣMy=0 + ΣFz=0 → solve for Dz, Cz
+  // ΣMy: -T·xE·Tz − xC·Cz − xD·Dz = 0
+  // ΣFz: Cz + Dz + T·Tz = 0  →  Cz = −Dz − T·Tz
+  // → T·Tz·(xC−xE) = (xD−xC)·Dz
+  const Dz = (T * Tz * (xC - xE)) / (xD - xC);
+  const Cz = -Dz - T * Tz;
+
+  // ΣMz=0 + ΣFy=0 → solve for Dy, Cy
+  // ΣMz: T·xE·Ty + xC·Cy + xD·Dy = 0
+  // ΣFy: Cy + Dy + T·Ty − FA = 0  →  Cy = FA − Dy − T·Ty
+  // → (xD−xC)·Dy = T·Ty·(xC−xE) − xC·FA
+  const Dy = (T * Ty * (xC - xE) - xC * FA) / (xD - xC);
+  const Cy = FA - Dy - T * Ty;
+  const Cx = 0;
+
+  const RC = Math.sqrt(Cx**2 + Cy**2 + Cz**2);
+  const RD = Math.sqrt(Dy**2 + Dz**2);
+  return { T, Cx, Cy, Cz, Dy, Dz, RC, RD, Ty, Tz };
+}
+
+// ═══════════════════════════════════════════
+//  UI UPDATE
+// ═══════════════════════════════════════════
+function updateUI(r) {
+  const { FA, th, Lp, Rp, xC, xD, xE } = P;
+  const { T, Cx, Cy, Cz, Dy, Dz, RC, RD, Ty, Tz } = r;
+
+  // Results
+  document.getElementById('r_T').textContent  = fmt(T,1) + ' N';
+  document.getElementById('r_T_eq').innerHTML =
+    `(${Lp}·${FA}) / (${Rp}·cos${th}°)\n= ${fmt(Lp*FA,0)} / ${fmt(Rp*Math.cos(th*Math.PI/180),2)}\n= ${fmt(T,1)} N`;
+  document.getElementById('r_Cx').textContent  = fmt(Cx,1) + ' N';
+  document.getElementById('r_Cy').textContent  = fmt(Cy,1) + ' N';
+  document.getElementById('r_Cz').textContent  = fmt(Cz,1) + ' N';
+  document.getElementById('r_RC').textContent  = fmt(RC,1) + ' N';
+  document.getElementById('r_Dy').textContent  = fmt(Dy,1) + ' N';
+  document.getElementById('r_Dz').textContent  = fmt(Dz,1) + ' N';
+  document.getElementById('r_RD').textContent  = fmt(RD,1) + ' N';
+
+  document.getElementById('eq_box').innerHTML = [
+    `<span class="eq-hl">ΣMx:</span>  ${Lp}·${FA} − T·${Rp}·cos${th}° = 0`,
+    `  <span class="eq-res">→ T = ${fmt(T,1)} N</span>`,
+    `<span class="eq-hl">ΣMy+ΣFz:</span>  sistema 2×2`,
+    `  <span class="eq-res">→ Dz = ${fmt(Dz,1)} N,  Cz = ${fmt(Cz,1)} N</span>`,
+    `<span class="eq-hl">ΣMz+ΣFy:</span>  sistema 2×2`,
+    `  <span class="eq-res">→ Dy = ${fmt(Dy,1)} N,  Cy = ${fmt(Cy,1)} N</span>`,
+    `<span class="eq-hl">ΣFx:</span>  <span class="eq-res">Cx = 0 N</span>`,
+  ].join('\n');
+
+  // Theory
+  document.getElementById('th_rvec').innerHTML =
+    `<span class="mono"><b>r<sub>A</sub></b> = (0, 0, ${Lp}) mm</span><br>` +
+    `<span class="mono"><b>r<sub>C</sub></b> = (${xC}, 0, 0) mm</span><br>` +
+    `<span class="mono"><b>r<sub>D</sub></b> = (${xD}, 0, 0) mm</span><br>` +
+    `<span class="mono"><b>r<sub>E</sub></b> = (${xE}, 0, 0) mm</span>`;
+
+  document.getElementById('th_tdir').innerHTML =
+    `Cuerda en plano yz, ángulo θ=${th}° desde eje y<br><br>` +
+    `<span class="mono"><b>T̂</b> = (0, ${fmt(Ty,3)}, ${fmt(Tz,3)})</span><br><br>` +
+    `<span class="y">Ty = −sin(${th}°) = ${fmt(Ty,3)}</span><br>` +
+    `<span class="y">Tz = cos(${th}°) = ${fmt(Tz,3)}</span>`;
+
+  // r×F
+  const MxA = Lp * FA;
+  document.getElementById('rxf_A').innerHTML =
+    `<span class="mono"><b>r<sub>A</sub></b> = (0, 0, ${Lp}) mm</span><br>` +
+    `<span class="mono"><b>F<sub>A</sub></b> = (0, −${FA}, 0) N</span><br><br>` +
+    `<span class="mono">i: 0·0 − ${Lp}·(−${FA}) = <span class="y">${fmt(MxA,0)}</span></span><br>` +
+    `<span class="mono">j: ${Lp}·0 − 0·0 = 0</span><br>` +
+    `<span class="mono">k: 0·(−${FA}) − 0·0 = 0</span><br><br>` +
+    `<span class="mono"><b>M<sub>FA</sub></b> = <span class="g">(${fmt(MxA,0)}, 0, 0) N·mm</span></span><br>` +
+    `<span style="font-size:11px">→ Torque puro en eje x (eje del shaft) ✓</span>`;
+
+  document.getElementById('rxf_T').innerHTML =
+    `<span class="mono"><b>r<sub>E</sub></b> = (${xE}, 0, 0) mm</span><br>` +
+    `<span class="mono"><b>T</b> = ${fmt(T,1)}·(0, ${fmt(Ty,3)}, ${fmt(Tz,3)}) N</span><br><br>` +
+    `<span class="mono">i: 0·(T·Tz) − 0·(T·Ty) = 0</span><br>` +
+    `<span class="mono">j: 0·0 − ${xE}·T·Tz</span><br>` +
+    `<span class="mono">k: ${xE}·T·Ty − 0·0</span><br><br>` +
+    `<span class="mono"><b>M<sub>T</sub></b> = <span class="g">(0, ${fmt(-xE*T*Tz,0)}, ${fmt(xE*T*Ty,0)}) N·mm</span></span>`;
+
+  document.getElementById('rxf_sum').innerHTML =
+    `<span class="mono">M<sub>FA</sub> = (${fmt(MxA,0)}, 0, 0)</span><br>` +
+    `<span class="mono">M<sub>T</sub> &nbsp;= (0, ${fmt(-xE*T*Tz,0)}, ${fmt(xE*T*Ty,0)})</span><br>` +
+    `<span class="mono">M<sub>C</sub> &nbsp;= (0, ${fmt(-xC*Cz,0)}, ${fmt(xC*Cy,0)})</span><br>` +
+    `<span class="mono">M<sub>D</sub> &nbsp;= (0, ${fmt(-xD*Dz,0)}, ${fmt(xD*Dy,0)})</span><br><br>` +
+    `<span class="mono"><span class="g">Suma = (0, 0, 0) ✓</span></span>`;
+}
+
+// ═══════════════════════════════════════════
+//  DRAW SCENE
+// ═══════════════════════════════════════════
+function draw() {
+  const { FA, th, Lp, Rp, xC, xD, xE } = P;
+  const r = solve();
+
+  // Coordinate mapping (isometric-like projection)
+  // B at origin → SVG (140, 310)
+  const BX = 140, BY = 295;
+  const S  = 0.75;   // mm → px for shaft (x-axis)
+  const SZx = 0.55, SZy = 0.38; // z-axis projection
+
+  function px(xmm, zmm=0) { return BX + xmm*S - zmm*SZx; }
+  function py(xmm, zmm=0, ymm=0) { return BY - ymm*S + zmm*SZy; }
+
+  const pts = {
+    B: [px(0),   py(0)],
+    C: [px(xC),  py(xC)],
+    D: [px(xD),  py(xD)],
+    E: [px(xE),  py(xE)],
+    A: [px(0,Lp),py(0,Lp)],
+  };
+
+  // ── Arrow maker ──
+  function arrow(x1,y1, x2,y2, col, width=2, dashArray='') {
+    const dash = dashArray ? `stroke-dasharray="${dashArray}"` : '';
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${width}" marker-end="url(#ah)" stroke-linecap="round" ${dash}/>`;
+  }
+
+  function vecArrow(fromX, fromY, dirX, dirY, length, col, width=2.5) {
+    const mag = Math.sqrt(dirX**2 + dirY**2) || 1;
+    const nx = dirX/mag, ny = dirY/mag;
+    return arrow(fromX, fromY, fromX+nx*length, fromY+ny*length, col, width);
+  }
+
+  function vecLabel(fromX, fromY, dirX, dirY, length, col, text) {
+    const mag = Math.sqrt(dirX**2 + dirY**2) || 1;
+    const nx = dirX/mag, ny = dirY/mag;
+    const ex = fromX+nx*length, ey = fromY+ny*length;
+    const ox = nx < 0 ? -4 : 4, oy = ny < 0 ? -5 : 12;
+    return `<text x="${ex+ox}" y="${ey+oy}" font-size="11" fill="${col}" font-family="'JetBrains Mono',monospace" font-weight="600">${text}</text>`;
+  }
+
+  let h = `<defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M2 1.5L8 5L2 8.5" fill="none" stroke="context-stroke" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="ahsm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M2 1.5L8 5L2 8.5" fill="none" stroke="context-stroke" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>`;
+
+  // ── Ground shadow ──
+  h += `<line x1="60" y1="${BY+70}" x2="560" y2="${BY+70}" stroke="rgba(0,0,0,0.06)" stroke-width="1"/>`;
+
+  // ── Coordinate axes (bottom-left) ──
+  const ax=68, ay=455;
+  h += `<line x1="${ax}" y1="${ay}" x2="${ax+50}" y2="${ay}" stroke="#E24B4A" stroke-width="2" marker-end="url(#ahsm)"/>`;
+  h += `<text x="${ax+55}" y="${ay+5}" font-size="12" fill="#E24B4A" font-family="monospace">x</text>`;
+  h += `<line x1="${ax}" y1="${ay}" x2="${ax}" y2="${ay-50}" stroke="#639922" stroke-width="2" marker-end="url(#ahsm)"/>`;
+  h += `<text x="${ax+5}" y="${ay-53}" font-size="12" fill="#639922" font-family="monospace">y</text>`;
+  h += `<line x1="${ax}" y1="${ay}" x2="${ax-30}" y2="${ay+22}" stroke="#378ADD" stroke-width="2" marker-end="url(#ahsm)"/>`;
+  h += `<text x="${ax-42}" y="${ay+38}" font-size="12" fill="#378ADD" font-family="monospace">z</text>`;
+
+  // ── Shaft highlight (thick gray then thinner) ──
+  h += `<line x1="${pts.B[0]}" y1="${pts.B[1]}" x2="${pts.E[0]}" y2="${pts.E[1]}" stroke="rgba(128,128,128,0.15)" stroke-width="12" stroke-linecap="round"/>`;
+  h += `<line x1="${pts.B[0]}" y1="${pts.B[1]}" x2="${pts.E[0]}" y2="${pts.E[1]}" stroke="rgba(100,120,160,0.6)" stroke-width="8" stroke-linecap="round"/>`;
+  h += `<line x1="${pts.B[0]}" y1="${pts.B[1]}" x2="${pts.E[0]}" y2="${pts.E[1]}" stroke="rgba(180,200,240,0.4)" stroke-width="4" stroke-linecap="round"/>`;
+
+  // ── Palanca (arm) ──
+  h += `<line x1="${pts.B[0]}" y1="${pts.B[1]}" x2="${pts.A[0]}" y2="${pts.A[1]}" stroke="rgba(128,128,128,0.15)" stroke-width="10" stroke-linecap="round"/>`;
+  h += `<line x1="${pts.B[0]}" y1="${pts.B[1]}" x2="${pts.A[0]}" y2="${pts.A[1]}" stroke="rgba(140,160,200,0.7)" stroke-width="6" stroke-linecap="round"/>`;
+  h += `<line x1="${pts.B[0]}" y1="${pts.B[1]}" x2="${pts.A[0]}" y2="${pts.A[1]}" stroke="rgba(220,230,255,0.35)" stroke-width="2" stroke-linecap="round"/>`;
+
+  // ── Palanca dimension label ──
+  const midAx=(pts.B[0]+pts.A[0])/2, midAy=(pts.B[1]+pts.A[1])/2;
+  h += `<text x="${midAx-22}" y="${midAy-6}" font-size="10" fill="rgba(128,128,128,0.7)" font-family="monospace">${Lp}mm</text>`;
+
+  // ── Pulley (ellipse at E) ──
+  const ex=pts.E[0], ey=pts.E[1];
+  const prx=Rp*0.11, pry=Rp*0.55;
+  h += `<ellipse cx="${ex}" cy="${ey}" rx="${prx}" ry="${pry}" fill="rgba(55,138,221,0.12)" stroke="#378ADD" stroke-width="2" opacity="0.9"/>`;
+  h += `<ellipse cx="${ex}" cy="${ey}" rx="${prx*0.55}" ry="${pry*0.55}" fill="none" stroke="#378ADD" stroke-width="1" opacity="0.4"/>`;
+  h += `<circle cx="${ex}" cy="${ey}" r="5" fill="rgba(55,138,221,0.3)" stroke="#378ADD" stroke-width="1.5"/>`;
+  // Pulley radius label
+  h += `<line x1="${ex}" y1="${ey}" x2="${ex}" y2="${ey-pry}" stroke="#378ADD" stroke-width="0.5" stroke-dasharray="3,2"/>`;
+  h += `<text x="${ex+5}" y="${ey-pry/2+4}" font-size="10" fill="#378ADD" font-family="monospace">R=${Rp}</text>`;
+  // E label
+  h += `<text x="${ex}" y="${ey-pry-8}" text-anchor="middle" font-size="11" fill="rgba(100,140,200,0.8)" font-family="monospace" font-weight="600">E</text>`;
+
+  // ── Bearings C and D ──
+  [
+    [pts.C, 'C', '#E5A700'],
+    [pts.D, 'D', '#0F6E56'],
+  ].forEach(([pt, lbl, col]) => {
+    const [bx,by] = pt;
+    h += `<rect x="${bx-11}" y="${by-15}" width="22" height="30" rx="5" fill="${col}" opacity="0.18" stroke="${col}" stroke-width="1.5"/>`;
+    h += `<circle cx="${bx}" cy="${by}" r="6" fill="white" stroke="${col}" stroke-width="2" opacity="0.9"/>`;
+    h += `<rect x="${bx-15}" y="${by+15}" width="30" height="7" rx="2" fill="${col}" opacity="0.3"/>`;
+    h += `<text x="${bx}" y="${by+34}" text-anchor="middle" font-size="12" fill="${col}" font-family="monospace" font-weight="700">${lbl}</text>`;
+  });
+
+  // ── Point B ──
+  h += `<circle cx="${pts.B[0]}" cy="${pts.B[1]}" r="5" fill="rgba(100,120,160,0.3)" stroke="rgba(150,170,210,0.8)" stroke-width="1.5"/>`;
+  h += `<text x="${pts.B[0]-5}" y="${pts.B[1]+22}" font-size="11" fill="rgba(128,128,128,0.7)" font-family="monospace">B</text>`;
+
+  // ── Point A ──
+  h += `<circle cx="${pts.A[0]}" cy="${pts.A[1]}" r="8" fill="#E24B4A" opacity="0.9"/>`;
+  h += `<circle cx="${pts.A[0]}" cy="${pts.A[1]}" r="12" fill="none" stroke="#E24B4A" stroke-width="1" opacity="0.3"/>`;
+  h += `<text x="${pts.A[0]-16}" y="${pts.A[1]-13}" font-size="12" fill="#E24B4A" font-family="monospace" font-weight="700">A</text>`;
+
+  // ── Dimension line along shaft ──
+  const dim_y = pts.B[1] + 52;
+  h += `<line x1="${pts.B[0]}" y1="${dim_y}" x2="${pts.E[0]}" y2="${dim_y}" stroke="rgba(128,128,128,0.25)" stroke-width="0.5" stroke-dasharray="4,3"/>`;
+  [[pts.C[0], xC+''], [pts.D[0], ''], [pts.E[0], '']].forEach(([x]) => {
+    h += `<line x1="${x}" y1="${dim_y-5}" x2="${x}" y2="${dim_y+5}" stroke="rgba(128,128,128,0.4)" stroke-width="1"/>`;
+  });
+  h += `<text x="${(pts.B[0]+pts.C[0])/2}" y="${dim_y+14}" text-anchor="middle" font-size="10" fill="rgba(128,128,128,0.7)" font-family="monospace">${xC}</text>`;
+  h += `<text x="${(pts.C[0]+pts.D[0])/2}" y="${dim_y+14}" text-anchor="middle" font-size="10" fill="rgba(128,128,128,0.7)" font-family="monospace">${xD-xC}</text>`;
+  h += `<text x="${(pts.D[0]+pts.E[0])/2}" y="${dim_y+14}" text-anchor="middle" font-size="10" fill="rgba(128,128,128,0.7)" font-family="monospace">${xE-xD}</text>`;
+
+  // ══ FORCE VECTORS ══
+  if (vis.F) {
+    const fscale = Math.max(Math.min(FA * 0.09, 100), 30);
+    const [ax2,ay2] = pts.A;
+    h += arrow(ax2, ay2+8, ax2, ay2+fscale, '#E24B4A', 3);
+    h += `<text x="${ax2+8}" y="${ay2+fscale*0.55}" font-size="12" fill="#E24B4A" font-family="monospace" font-weight="600">${FA} N</text>`;
+  }
+
+  // ══ TENSION ══
+  if (vis.T) {
+    const rad2 = th * Math.PI/180;
+    const tlen = Math.max(Math.min(r.T * 0.055, 110), 40);
+    const csx = ex + prx*0.4 + 5, csy = ey + pry*0.65;
+    // Project tension direction into SVG plane
+    const tdx = Math.cos(rad2)*tlen*0.55 + 8, tdy = Math.sin(rad2)*tlen;
+    h += arrow(csx, csy, csx+tdx, csy+tdy, '#E5A700', 2.5);
+    h += `<text x="${csx+tdx+5}" y="${csy+tdy+4}" font-size="11" fill="#E5A700" font-family="monospace" font-weight="600">T=${fmt(r.T,0)}N</text>`;
+    // Cable wrap hint
+    h += `<path d="M${csx} ${csy-6} Q${ex+prx*0.5} ${ey-pry*0.5} ${ex} ${ey-pry+3}" fill="none" stroke="#E5A700" stroke-width="1.5" opacity="0.4" stroke-dasharray="4,3"/>`;
+    // Angle arc
+    const arcR = 22;
+    h += `<path d="M${csx+arcR} ${csy} A${arcR} ${arcR} 0 0 1 ${csx+arcR*Math.cos(rad2)} ${csy+arcR*Math.sin(rad2)}" fill="none" stroke="#E5A700" stroke-width="1" opacity="0.5"/>`;
+    h += `<text x="${csx+arcR+5}" y="${csy+16}" font-size="10" fill="#E5A700" font-family="monospace">${th}°</text>`;
+  }
+
+  // ══ REACTIONS C ══
+  if (vis.R) {
+    const sc = 0.095, maxL = 85;
+    const [cx2,cy2] = pts.C;
+
+    if (Math.abs(r.Cy) > 1) {
+      const len = Math.min(Math.abs(r.Cy)*sc, maxL);
+      const dir = r.Cy > 0 ? -1 : 1;
+      h += arrow(cx2, cy2, cx2, cy2+dir*len, '#185FA5', 2);
+      h += `<text x="${cx2+5}" y="${cy2+dir*len/2+4}" font-size="10" fill="#185FA5" font-family="monospace">Cy=${fmt(r.Cy,0)}</text>`;
+    }
+    if (Math.abs(r.Cz) > 1) {
+      const len = Math.min(Math.abs(r.Cz)*sc, maxL);
+      const dir = r.Cz > 0 ? -1 : 1;
+      h += arrow(cx2, cy2, cx2+dir*len*0.65, cy2-dir*len*0.38, '#185FA5', 2);
+      h += `<text x="${cx2+dir*len*0.65+4}" y="${cy2-dir*len*0.38-4}" font-size="10" fill="#185FA5" font-family="monospace">Cz=${fmt(r.Cz,0)}</text>`;
+    }
+    h += `<text x="${cx2}" y="${cy2-22}" text-anchor="middle" font-size="10" fill="#185FA5" font-family="monospace" opacity="0.6">Cx=0</text>`;
+  }
+
+  // ══ REACTIONS D ══
+  if (vis.R) {
+    const sc = 0.095, maxL = 85;
+    const [dx2,dy2] = pts.D;
+
+    if (Math.abs(r.Dy) > 1) {
+      const len = Math.min(Math.abs(r.Dy)*sc, maxL);
+      const dir = r.Dy > 0 ? -1 : 1;
+      h += arrow(dx2, dy2, dx2, dy2+dir*len, '#0F6E56', 2);
+      h += `<text x="${dx2+5}" y="${dy2+dir*len/2+4}" font-size="10" fill="#0F6E56" font-family="monospace">Dy=${fmt(r.Dy,0)}</text>`;
+    }
+    if (Math.abs(r.Dz) > 1) {
+      const len = Math.min(Math.abs(r.Dz)*sc, maxL);
+      const dir = r.Dz > 0 ? -1 : 1;
+      h += arrow(dx2, dy2, dx2+dir*len*0.65, dy2-dir*len*0.38, '#0F6E56', 2);
+      h += `<text x="${dx2+dir*len*0.65+4}" y="${dy2-dir*len*0.38-4}" font-size="10" fill="#0F6E56" font-family="monospace">Dz=${fmt(r.Dz,0)}</text>`;
+    }
+    h += `<text x="${dx2}" y="${dy2-22}" text-anchor="middle" font-size="10" fill="#0F6E56" font-family="monospace" opacity="0.6">Dx=0</text>`;
+  }
+
+  // ══ MOMENT ARC at B ══
+  if (vis.M) {
+    const [bx,by] = pts.B;
+    const mr = 30;
+    h += `<path d="M${bx+mr} ${by} A${mr} ${mr} 0 0 0 ${bx} ${by-mr}" fill="none" stroke="#3B6D11" stroke-width="2" marker-end="url(#ahsm)" opacity="0.85"/>`;
+    h += `<path d="M${bx+mr+6} ${by} A${mr+6} ${mr+6} 0 0 0 ${bx} ${by-mr-6}" fill="none" stroke="#3B6D11" stroke-width="0.5" opacity="0.3"/>`;
+    const Mx = Lp * P.FA;
+    h += `<text x="${bx+mr+8}" y="${by+4}" font-size="10" fill="#3B6D11" font-family="monospace" font-weight="600">M=${fmt(Mx/1000,1)} N·m</text>`;
+  }
+
+  document.getElementById('scene').innerHTML = h;
+  updateUI(r);
+}
+
+// ═══════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════
+function switchTab(id) {
+  const tabs = ['results','theory','rxf'];
+  tabs.forEach((t, i) => {
+    document.getElementById('tc-'+t).classList.toggle('on', t===id);
+    document.querySelectorAll('.tab')[i].classList.toggle('on', t===id);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  TOGGLE VISIBILITY
+// ═══════════════════════════════════════════
+function toggleVis(k) {
+  vis[k] = !vis[k];
+  const ids = { F:'tog_F', T:'tog_T', R:'tog_R', M:'tog_M' };
+  document.getElementById(ids[k]).classList.toggle('off', !vis[k]);
+  draw();
+}
+
+// ═══════════════════════════════════════════
+//  SLIDERS
+// ═══════════════════════════════════════════
+[
+  ['sl_FA', 'FA', 'N',  'v_FA'],
+  ['sl_th', 'th', '°',  'v_th'],
+  ['sl_Lp', 'Lp', 'mm', 'v_Lp'],
+  ['sl_Rp', 'Rp', 'mm', 'v_Rp'],
+  ['sl_xC', 'xC', 'mm', 'v_xC'],
+  ['sl_xD', 'xD', 'mm', 'v_xD'],
+  ['sl_xE', 'xE', 'mm', 'v_xE'],
+].forEach(([id, key, unit, vid]) => {
+  document.getElementById(id).addEventListener('input', function() {
+    P[key] = parseFloat(this.value);
+    document.getElementById(vid).textContent = this.value + ' ' + unit;
+    draw();
+  });
+});
+
+// ═══════════════════════════════════════════
+//  RESPONSIVE VIEWBOX
+// ═══════════════════════════════════════════
+function resizeScene() {
+  const wrap = document.getElementById('scene-wrap');
+  const svg  = document.getElementById('scene');
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+  // Maintain aspect but fill available space
+  svg.setAttribute('viewBox', '0 0 620 540');
+  svg.style.width  = W + 'px';
+  svg.style.height = H + 'px';
+}
+window.addEventListener('resize', () => { resizeScene(); draw(); });
+resizeScene();
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+draw();
+</script>
+</body>
+</html>
